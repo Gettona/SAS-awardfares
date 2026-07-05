@@ -1,0 +1,24 @@
+.DS_Store
+Thumbs.db
+
+# Python
+backend/.venv/
+backend/**/__pycache__/
+*.pyc
+backend/.pytest_cache/
+backend/eurobonus_tropical_finder.db
+backend/*.db
+backend/*.log
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+frontend/*.log
+frontend/tsconfig.tsbuildinfo
+
+# Local env files
+.env
+backend/.env
+frontend/.env.local

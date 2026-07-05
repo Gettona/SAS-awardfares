@@ -1,0 +1,64 @@
+import json
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from datetime import date, datetime
+
+from app.models import AvailabilityResult
+from app.services.freshness import freshness_for
+
+
+@dataclass
+class ProviderAvailability:
+    origin: str
+    destination: str
+    departure_date: date
+    cabin: str
+    seats: int
+    source: str
+    checked_at: datetime
+    confidence: str = "Medium"
+    return_date: date | None = None
+    points: int | None = None
+    taxes: float | None = None
+    airline: str | None = None
+    flight_numbers: list[str] = field(default_factory=list)
+    segments: list[dict] = field(default_factory=list)
+    mixed_cabin: bool = False
+    raw_provider: dict = field(default_factory=dict)
+
+
+class AwardAvailabilityProvider(ABC):
+    name: str
+
+    @abstractmethod
+    def check_availability(self, routes: list[dict] | None = None) -> list[ProviderAvailability]:
+        raise NotImplementedError
+
+    def status(self) -> dict:
+        return {
+            "provider_name": self.name,
+            "status": "ready",
+            "mode": "mock/manual",
+        }
+
+
+def normalize_provider_result(result: ProviderAvailability) -> AvailabilityResult:
+    return AvailabilityResult(
+        origin=result.origin.upper(),
+        destination=result.destination.upper(),
+        departure_date=result.departure_date,
+        return_date=result.return_date,
+        cabin=result.cabin.lower(),
+        seats=result.seats,
+        points=result.points,
+        taxes=result.taxes,
+        airline=result.airline,
+        flight_numbers=", ".join(result.flight_numbers) if result.flight_numbers else None,
+        segments_json=json.dumps(result.segments),
+        source=result.source,
+        raw_provider_json=json.dumps(result.raw_provider),
+        freshness=freshness_for(result.checked_at, result.source, result.confidence),
+        confidence=result.confidence,
+        mixed_cabin=result.mixed_cabin,
+        checked_at=result.checked_at,
+    )
