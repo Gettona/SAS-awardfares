@@ -29,6 +29,7 @@ export function ManualImportForm() {
       source: String(form.get("source") || "Manual"),
       checked_at: new Date(checkedAt).toISOString(),
       confidence: String(form.get("confidence")),
+      eurobonus_status: String(form.get("eurobonus_status") || "unknown"),
       mixed_cabin: form.get("mixed_cabin") === "on",
       notes: String(form.get("notes") || "")
     };
@@ -94,6 +95,11 @@ export function ManualImportForm() {
           Source
           <select name="source" defaultValue="Manual">
             <option>Manual</option>
+            <option>SAS EuroBonus</option>
+            <option>Flying Blue</option>
+            <option>KLM</option>
+            <option>Air France</option>
+            <option>Delta</option>
             <option>Bonussok</option>
             <option>AwardFares</option>
             <option>Seats.aero</option>
@@ -111,6 +117,16 @@ export function ManualImportForm() {
             <option>Medium</option>
             <option>Low</option>
             <option>Estimated</option>
+          </select>
+        </label>
+        <label>
+          EuroBonus status
+          <select name="eurobonus_status" defaultValue="unknown">
+            <option value="confirmed">Confirmed</option>
+            <option value="likely">Likely</option>
+            <option value="partner_signal_only">Partner signal only</option>
+            <option value="unknown">Unknown</option>
+            <option value="not_bookable">Not bookable</option>
           </select>
         </label>
         <label className="check">

@@ -6,6 +6,14 @@ from datetime import date, datetime
 from app.models import AvailabilityResult
 from app.services.freshness import freshness_for
 
+EUROBONUS_STATUSES = {
+    "confirmed",
+    "likely",
+    "partner_signal_only",
+    "unknown",
+    "not_bookable",
+}
+
 
 @dataclass
 class ProviderAvailability:
@@ -17,6 +25,7 @@ class ProviderAvailability:
     source: str
     checked_at: datetime
     confidence: str = "Medium"
+    eurobonus_status: str | None = None
     return_date: date | None = None
     points: int | None = None
     taxes: float | None = None
@@ -60,7 +69,26 @@ def normalize_provider_result(result: ProviderAvailability) -> AvailabilityResul
         raw_provider_json=json.dumps(result.raw_provider),
         freshness=freshness_for(result.checked_at, result.source, result.confidence),
         confidence=result.confidence,
+        eurobonus_status=normalize_eurobonus_status(result.eurobonus_status, result.source),
         mixed_cabin=result.mixed_cabin,
         notes=result.notes,
         checked_at=result.checked_at,
     )
+
+
+def normalize_eurobonus_status(value: str | None, source: str | None = None) -> str:
+    normalized = (value or "").strip().lower()
+    if normalized in EUROBONUS_STATUSES:
+        return normalized
+    return eurobonus_status_for_source(source)
+
+
+def eurobonus_status_for_source(source: str | None) -> str:
+    normalized = (source or "").lower()
+    if any(marker in normalized for marker in ["sas eurobonus", "eurobonus", "sas partner-award", "sas partner award"]):
+        return "confirmed"
+    if any(marker in normalized for marker in ["flying blue", "klm", "air france", "delta"]):
+        return "partner_signal_only"
+    if "skyteam" in normalized:
+        return "likely"
+    return "unknown"

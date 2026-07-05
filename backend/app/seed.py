@@ -33,6 +33,21 @@ def seed_static_data(session: Session) -> None:
     if not session.exec(select(SearchRequest)).first():
         session.add(
             SearchRequest(
+                name="First test: CPH to Curacao business",
+                origins_json=json.dumps(["CPH"]),
+                destinations_json=json.dumps(["CUR"]),
+                regions_json=json.dumps([]),
+                start_date=date(2027, 2, 12),
+                end_date=date(2027, 2, 14),
+                cabin="business",
+                passengers=2,
+                min_seats=2,
+                max_points=None,
+                trip_type="return",
+            )
+        )
+        session.add(
+            SearchRequest(
                 name="2 business seats to Curacao or Aruba in Jan-Mar 2027",
                 origins_json=json.dumps(["CPH", "ARN", "OSL"]),
                 destinations_json=json.dumps(["CUR", "AUA"]),

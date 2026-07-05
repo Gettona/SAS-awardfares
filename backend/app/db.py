@@ -23,6 +23,7 @@ def ensure_sqlite_columns() -> None:
     expected = {
         "availabilityresult": {
             "notes": "TEXT",
+            "eurobonus_status": "TEXT DEFAULT 'unknown'",
         },
         "providerrun": {
             "searches_attempted": "INTEGER DEFAULT 0",

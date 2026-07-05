@@ -60,7 +60,7 @@ export default async function AdminPage() {
             ))}
           </div>
           <div className="actions" style={{ marginTop: 14 }}>
-            <Link className="button secondary" href="/admin/providers/browser">
+            <Link className="button secondary" href="/providers/browser">
               Browser provider
             </Link>
           </div>

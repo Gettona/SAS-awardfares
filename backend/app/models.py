@@ -67,6 +67,7 @@ class AvailabilityResult(SQLModel, table=True):
     raw_provider_json: str = "{}"
     freshness: str = "Fresh"
     confidence: str = "Medium"
+    eurobonus_status: str = Field(default="unknown", index=True)
     mixed_cabin: bool = False
     notes: str | None = None
     checked_at: datetime = Field(default_factory=utc_now, index=True)

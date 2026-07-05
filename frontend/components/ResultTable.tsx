@@ -1,5 +1,5 @@
 import { AvailabilityResult, formatMoney, formatPoints } from "@/lib/api";
-import { ConfidenceBadge, FreshnessBadge, ValueBadge } from "./Badges";
+import { ConfidenceBadge, EuroBonusStatusBadge, FreshnessBadge, ValueBadge } from "./Badges";
 
 export function ResultTable({ results }: { results: AvailabilityResult[] }) {
   if (!results.length) {
@@ -18,6 +18,7 @@ export function ResultTable({ results }: { results: AvailabilityResult[] }) {
             <th>Price</th>
             <th>Airline</th>
             <th>Source</th>
+            <th>EuroBonus</th>
             <th>Freshness</th>
             <th>Confidence</th>
             <th>Notes</th>
@@ -55,6 +56,9 @@ export function ResultTable({ results }: { results: AvailabilityResult[] }) {
                 {result.source}
                 <span className="subtle">Checked {new Date(result.checked_at).toLocaleString()}</span>
               </td>
+              <td data-label="EuroBonus">
+                <EuroBonusStatusBadge value={result.eurobonus_status} />
+              </td>
               <td data-label="Freshness">
                 <FreshnessBadge value={result.freshness} />
               </td>
@@ -63,7 +67,7 @@ export function ResultTable({ results }: { results: AvailabilityResult[] }) {
               </td>
               <td data-label="Notes">
                 {result.mixed_cabin ? <span className="warning">Mixed cabin</span> : <span className="subtle">Single cabin</span>}
-                <span className="subtle">{result.confirm_on_sas_reminder}</span>
+                {result.confirm_on_sas_reminder ? <span className="subtle">{result.confirm_on_sas_reminder}</span> : null}
                 {result.notes ? <span className="subtle">{result.notes}</span> : null}
                 {result.fly_premium_hint ? <span className="subtle">{result.fly_premium_hint}</span> : null}
                 {result.companion_voucher_note ? <span className="subtle">{result.companion_voucher_note}</span> : null}

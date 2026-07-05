@@ -1,12 +1,24 @@
 import { Search } from "lucide-react";
 
+import { EuroBonusStatusBadge } from "@/components/Badges";
 import { getJson, queryString } from "@/lib/api";
+
+type CalendarCabin = null | {
+  seats: number | null;
+  freshness: string;
+  confidence: string;
+  points?: number | null;
+  source: string;
+  checked_at: string;
+  eurobonus_status: "confirmed" | "likely" | "partner_signal_only" | "unknown" | "not_bookable";
+  confirm_on_sas_reminder: boolean;
+};
 
 type CalendarDay = {
   date: string;
-  economy: null | { seats: number | null; freshness: string; confidence: string; points?: number | null };
-  premium: null | { seats: number | null; freshness: string; confidence: string; points?: number | null };
-  business: null | { seats: number | null; freshness: string; confidence: string; points?: number | null };
+  economy: CalendarCabin;
+  premium: CalendarCabin;
+  business: CalendarCabin;
 };
 
 type CalendarResponse = {
@@ -18,12 +30,15 @@ type Props = {
   searchParams: Promise<Record<string, string | undefined>>;
 };
 
-function cabinCell(value: CalendarDay["economy"]) {
+function cabinCell(value: CalendarCabin) {
   if (!value) return <span className="subtle">-</span>;
   return (
     <span>
       {value.seats ?? "Unknown"} seats
       <span className="subtle">{value.freshness} / {value.confidence}</span>
+      <span className="subtle">{value.source} | checked {new Date(value.checked_at).toLocaleString()}</span>
+      <EuroBonusStatusBadge value={value.eurobonus_status} />
+      {value.confirm_on_sas_reminder ? <span className="subtle">Confirm on SAS before booking</span> : null}
     </span>
   );
 }

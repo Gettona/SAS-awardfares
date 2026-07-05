@@ -17,6 +17,7 @@ from app.models import (
     SearchRequest,
     UserSettings,
 )
+from app.providers.base import normalize_eurobonus_status
 from app.providers.mock import MockProvider
 from app.providers.registry import get_provider_statuses
 from app.schemas import AlertCreate, ManualImportCreate, SavedSearchCreate, SearchPayload, SettingsUpdate
@@ -48,6 +49,8 @@ def result_to_dict(result: AvailabilityResult, settings: UserSettings | None = N
     payload["segments"] = parse_segments(result.segments_json)
     payload["value_label"] = value_label(result.points, result.destination, result.cabin)
     payload["confirm_on_sas_reminder"] = "Confirm availability, price, taxes, cabin, and rules on SAS before booking."
+    if result.eurobonus_status == "confirmed":
+        payload["confirm_on_sas_reminder"] = None
     payload["notes"] = result.notes
     payload["companion_voucher_note"] = companion_voucher_note(2, bool(settings and settings.has_amex_2_for_1))
     payload["fly_premium_hint"] = fly_premium_hint(
@@ -308,6 +311,10 @@ def calendar(
                 "freshness": result.freshness,
                 "confidence": result.confidence,
                 "points": result.points,
+                "source": result.source,
+                "checked_at": result.checked_at,
+                "eurobonus_status": result.eurobonus_status,
+                "confirm_on_sas_reminder": result.eurobonus_status != "confirmed",
             }
         cell["sources"].append(result.source)
 
@@ -418,6 +425,7 @@ def manual_import(payload: ManualImportCreate, session: Session = Depends(get_se
         raw_provider_json=json.dumps({"notes": payload.notes, "imported_by": "manual_form"}),
         freshness=freshness_for(payload.checked_at, payload.source, payload.confidence),
         confidence=payload.confidence,
+        eurobonus_status=normalize_eurobonus_status(payload.eurobonus_status, payload.source),
         mixed_cabin=payload.mixed_cabin,
         notes=payload.notes,
         checked_at=payload.checked_at,
@@ -484,6 +492,16 @@ def browser_provider_status(session: Session = Depends(get_session)) -> dict:
 @router.post("/api/providers/browser/run")
 def run_browser_provider(session: Session = Depends(get_session)) -> dict:
     return BrowserRunService().run_saved_searches(session)
+
+
+@router.post("/api/providers/browser/first-run")
+def run_browser_provider_first_test(session: Session = Depends(get_session)) -> dict:
+    return BrowserRunService().run_first_test_search(session)
+
+
+@router.post("/api/providers/browser/dry-run")
+def run_browser_provider_dry_run(session: Session = Depends(get_session)) -> dict:
+    return BrowserRunService().dry_run(session)
 
 
 @router.get("/api/providers/browser/runs")

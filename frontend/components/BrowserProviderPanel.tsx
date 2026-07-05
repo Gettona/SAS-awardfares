@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Play, RefreshCcw } from "lucide-react";
+import { FlaskConical, Play, RefreshCcw } from "lucide-react";
 
 import { AvailabilityResult, BrowserProviderRun, BrowserProviderStatus, sendJson } from "@/lib/api";
 import { Badge } from "./Badges";
@@ -15,9 +15,10 @@ type Props = {
 
 function statusTone(status: string): "green" | "amber" | "red" | "blue" | "neutral" {
   if (["ready", "completed"].includes(status)) return "green";
+  if (["completed_with_results", "completed_no_results"].includes(status)) return "green";
   if (["running"].includes(status)) return "blue";
-  if (["disabled", "login_required", "manual_action_required", "rate_limited"].includes(status)) return "amber";
-  if (["captcha_or_block_detected", "failed"].includes(status)) return "red";
+  if (["disabled", "login_required", "manual_action_required", "rate_limited", "provider_config_missing"].includes(status)) return "amber";
+  if (["captcha_or_block_detected", "failed", "provider_selector_failed", "provider_failed"].includes(status)) return "red";
   return "neutral";
 }
 
@@ -39,7 +40,7 @@ export function BrowserProviderPanel({ initialStatus, initialRuns, initialResult
     setResults(nextResults);
   }
 
-  async function runNow() {
+  async function runSavedSearches() {
     setBusy(true);
     setMessage(null);
     try {
@@ -48,6 +49,34 @@ export function BrowserProviderPanel({ initialStatus, initialRuns, initialResult
       await refresh();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Browser provider run failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runFirstTest() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await sendJson<{ run: BrowserProviderRun; results_saved: number; alert_hits_created: number }>("/api/providers/browser/first-run", "POST");
+      setMessage(`First test finished with status ${response.run.status}; ${response.results_saved} result(s), ${response.alert_hits_created} alert hit(s).`);
+      await refresh();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "First browser test failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runDryRun() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await sendJson<{ run: BrowserProviderRun; report: Record<string, unknown> }>("/api/providers/browser/dry-run", "POST");
+      setMessage(`Dry-run finished with status ${response.run.status}. Page loaded: ${String(response.report.page_loaded ?? false)}.`);
+      await refresh();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Browser dry-run failed.");
     } finally {
       setBusy(false);
     }
@@ -86,11 +115,28 @@ export function BrowserProviderPanel({ initialStatus, initialRuns, initialResult
             <span>Profile: {status.provider.profile_dir ?? "Not configured"}</span>
             <span>{status.warning}</span>
           </article>
+          <article className="list-row">
+            <strong>First controlled test</strong>
+            <span>CPH to CUR, business cabin, 2 passengers, short 2-3 day range, max 1 browser search.</span>
+            <span>Local only. Browser opens visibly by default. Passwords are not stored. CAPTCHA is not bypassed.</span>
+            <span>Flying Blue results are partner signals only and must be confirmed on SAS before booking.</span>
+          </article>
         </div>
+        {status.provider_config ? (
+          <pre style={{ whiteSpace: "pre-wrap", marginTop: 14 }}>{JSON.stringify(status.provider_config, null, 2)}</pre>
+        ) : null}
         <div className="actions" style={{ marginTop: 14 }}>
-          <button className="button primary" onClick={runNow} disabled={busy}>
+          <button className="button primary" onClick={runFirstTest} disabled={busy}>
             <Play size={16} aria-hidden />
-            {busy ? "Running" : "Run browser provider now"}
+            {busy ? "Running" : "Run first test search"}
+          </button>
+          <button className="button secondary" onClick={runDryRun} disabled={busy}>
+            <FlaskConical size={16} aria-hidden />
+            Dry-run provider page
+          </button>
+          <button className="button secondary" onClick={runSavedSearches} disabled={busy}>
+            <Play size={16} aria-hidden />
+            Run saved searches
           </button>
           <button className="button secondary" onClick={refresh} disabled={busy}>
             <RefreshCcw size={16} aria-hidden />
@@ -138,6 +184,23 @@ export function BrowserProviderPanel({ initialStatus, initialRuns, initialResult
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="section-heading">
+          <h2>Recent Debug Artifacts</h2>
+          <span>local files</span>
+        </div>
+        <div className="list">
+          {runs.filter((run) => run.screenshot_path || run.html_snapshot_path).slice(0, 8).map((run) => (
+            <article className="list-row" key={`artifact-${run.id}`}>
+              <strong>{run.status}</strong>
+              {run.screenshot_path ? <span>{run.screenshot_path}</span> : null}
+              {run.html_snapshot_path ? <span>{run.html_snapshot_path}</span> : null}
+            </article>
+          ))}
+          {!runs.some((run) => run.screenshot_path || run.html_snapshot_path) ? <p className="empty">No screenshots or HTML snapshots recorded yet.</p> : null}
         </div>
       </section>
 

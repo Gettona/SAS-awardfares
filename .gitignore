@@ -11,8 +11,10 @@ backend/*.db
 backend/*.log
 backend/.browser-profile/
 backend/.browser-artifacts/
+backend/provider_debug/
 .browser-profile/
 .browser-artifacts/
+provider_debug/
 
 # Node / Next.js
 frontend/node_modules/

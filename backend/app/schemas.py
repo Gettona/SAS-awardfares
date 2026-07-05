@@ -1,6 +1,9 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+EuroBonusStatus = Literal["confirmed", "likely", "partner_signal_only", "unknown", "not_bookable"]
 
 
 class SearchPayload(BaseModel):
@@ -50,6 +53,7 @@ class ManualImportCreate(BaseModel):
     source: str = "Manual"
     checked_at: datetime
     confidence: str = "Medium"
+    eurobonus_status: EuroBonusStatus | None = None
     mixed_cabin: bool = False
     notes: str | None = None
 

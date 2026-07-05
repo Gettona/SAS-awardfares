@@ -32,13 +32,14 @@ export type AvailabilityResult = {
   checked_at: string;
   freshness: string;
   confidence: string;
+  eurobonus_status: "confirmed" | "likely" | "partner_signal_only" | "unknown" | "not_bookable";
   mixed_cabin: boolean;
   notes?: string | null;
   segments: Segment[];
   value_label: string;
   companion_voucher_note?: string | null;
   fly_premium_hint?: string | null;
-  confirm_on_sas_reminder: string;
+  confirm_on_sas_reminder?: string | null;
 };
 
 export type ExpandedRoute = {
@@ -154,6 +155,7 @@ export type BrowserProviderStatus = {
   rate_limit: BrowserRateLimit;
   last_run?: BrowserProviderRun | null;
   saved_search_count: number;
+  provider_config?: Record<string, unknown>;
   warning: string;
 };
 

@@ -2,7 +2,7 @@ import json
 import random
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlmodel import Session, select
 
@@ -15,8 +15,14 @@ from app.providers.browser_provider import (
     BrowserProviderError,
     BrowserSearchParams,
     PROVIDER_STATUS_COMPLETED,
+    PROVIDER_STATUS_COMPLETED_NO_RESULTS,
+    PROVIDER_STATUS_COMPLETED_WITH_RESULTS,
+    PROVIDER_STATUS_CAPTCHA_OR_BLOCK_DETECTED,
     PROVIDER_STATUS_DISABLED,
     PROVIDER_STATUS_FAILED,
+    PROVIDER_STATUS_LOGIN_REQUIRED,
+    PROVIDER_STATUS_PROVIDER_CONFIG_MISSING,
+    PROVIDER_STATUS_PROVIDER_FAILED,
     PROVIDER_STATUS_RATE_LIMITED,
 )
 from app.providers.flyingblue_browser import FlyingBlueBrowserProvider
@@ -73,6 +79,16 @@ class BrowserRunService:
             "rate_limit": self.rate_limit_info(session),
             "last_run": provider_run_to_dict(last_run) if last_run else None,
             "saved_search_count": len(session.exec(select(SearchRequest)).all()),
+            "provider_config": {
+                "headless": self.settings.browser_headless,
+                "profile_dir": self.settings.browser_profile_dir,
+                "flyingblue_profile_dir": getattr(self.settings, "flyingblue_profile_dir", None),
+                "flyingblue_start_url_configured": bool(getattr(self.settings, "flyingblue_start_url", None)),
+                "flyingblue_search_url_configured": bool(getattr(self.settings, "flyingblue_search_url", None)),
+                "daily_limit": self.settings.browser_daily_limit,
+                "max_searches_per_run": self.settings.browser_max_searches_per_run,
+                "delay_seconds": f"{self.settings.browser_min_delay_seconds}-{self.settings.browser_max_delay_seconds}",
+            },
             "warning": "Results are estimated. Confirm on SAS before booking.",
         }
 
@@ -211,6 +227,156 @@ class BrowserRunService:
         session.refresh(run)
         hits = check_alerts(session)
         return self._run_response(run, saved_results, len(queue), alert_hits_created=len(hits))
+
+    def first_test_params(self) -> BrowserSearchParams:
+        return BrowserSearchParams(
+            origins=["CPH"],
+            destinations=["CUR"],
+            start_date=date(2027, 2, 12),
+            end_date=date(2027, 2, 14),
+            cabin="business",
+            passengers=2,
+            min_seats=2,
+            trip_type="return",
+            max_points=None,
+        )
+
+    def run_first_test_search(self, session: Session) -> dict:
+        run = ProviderRun(provider_name=self.provider_name, status="running")
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+        saved_results: list[AvailabilityResult] = []
+        provider_errors: list[dict] = []
+
+        if not self.settings.browser_automation_enabled or not self.provider.enabled:
+            run.status = PROVIDER_STATUS_DISABLED
+            run.error_message = "Browser automation provider is disabled."
+            run.finished_at = datetime.now(timezone.utc)
+            session.add(run)
+            session.commit()
+            session.refresh(run)
+            return self._run_response(run, saved_results, 1)
+
+        if self.rate_limit_info(session)["remaining_today"] <= 0:
+            run.status = PROVIDER_STATUS_RATE_LIMITED
+            run.error_message = "Daily browser automation limit reached."
+            run.finished_at = datetime.now(timezone.utc)
+            session.add(run)
+            session.commit()
+            session.refresh(run)
+            return self._run_response(run, saved_results, 1)
+
+        run.searches_attempted = 1
+        try:
+            params = self.first_test_params()
+            results = self.provider.first_test_search(params)
+            provider_errors.extend(getattr(self.provider, "stage_events", []))
+            if results:
+                provider_errors.append({"stage": "saving_results", "timestamp": datetime.now(timezone.utc).isoformat()})
+                saved_results = save_provider_availabilities(session, results)
+                run.results_found = len(saved_results)
+                run.searches_succeeded = 1
+                run.status = PROVIDER_STATUS_COMPLETED_WITH_RESULTS
+                provider_errors.append({"stage": "matching_alerts", "timestamp": datetime.now(timezone.utc).isoformat()})
+                hits = check_alerts(session)
+            else:
+                run.searches_succeeded = 1
+                run.status = PROVIDER_STATUS_COMPLETED_NO_RESULTS
+                hits = []
+            provider_errors.append({"stage": "completed", "timestamp": datetime.now(timezone.utc).isoformat()})
+            run.provider_errors_json = json.dumps(provider_errors)
+            run.finished_at = datetime.now(timezone.utc)
+            session.add(run)
+            session.commit()
+            session.refresh(run)
+            return self._run_response(run, saved_results, 1, alert_hits_created=len(hits))
+        except BrowserProviderError as exc:
+            run.status = exc.status
+            run.searches_failed = 1
+            run.error_message = exc.message
+            run.manual_action_required = exc.manual_action_required
+            run.screenshot_path = exc.screenshot_path
+            run.html_snapshot_path = exc.html_snapshot_path
+            provider_errors.extend(getattr(self.provider, "stage_events", []))
+            provider_errors.append(exc.to_dict())
+            run.provider_errors_json = json.dumps(provider_errors)
+            run.finished_at = datetime.now(timezone.utc)
+            session.add(run)
+            session.commit()
+            session.refresh(run)
+            return self._run_response(run, saved_results, 1)
+        except Exception as exc:  # pragma: no cover - defensive provider boundary
+            run.status = PROVIDER_STATUS_PROVIDER_FAILED
+            run.searches_failed = 1
+            run.error_message = str(exc)
+            provider_errors.extend(getattr(self.provider, "stage_events", []))
+            provider_errors.append({"status": PROVIDER_STATUS_PROVIDER_FAILED, "message": str(exc)})
+            run.provider_errors_json = json.dumps(provider_errors)
+            run.finished_at = datetime.now(timezone.utc)
+            session.add(run)
+            session.commit()
+            session.refresh(run)
+            return self._run_response(run, saved_results, 1)
+
+    def dry_run(self, session: Session) -> dict:
+        run = ProviderRun(provider_name=self.provider_name, status="running")
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+        report: dict = {
+            "provider": self.provider_name,
+            "page_loaded": False,
+            "login_required": False,
+            "captcha_detected": False,
+            "search_form_found": False,
+            "origin_field_found": False,
+            "destination_field_found": False,
+            "date_field_found": False,
+            "submit_button_found": False,
+        }
+
+        if not self.settings.browser_automation_enabled or not self.provider.enabled:
+            run.status = PROVIDER_STATUS_DISABLED
+            run.error_message = "Browser automation provider is disabled."
+            run.finished_at = datetime.now(timezone.utc)
+            session.add(run)
+            session.commit()
+            session.refresh(run)
+            return {"run": provider_run_to_dict(run), "report": report}
+
+        try:
+            report = self.provider.dry_run()
+            run.status = PROVIDER_STATUS_COMPLETED
+            if report.get("login_required"):
+                run.status = PROVIDER_STATUS_LOGIN_REQUIRED
+                run.manual_action_required = True
+                run.error_message = "Please log in manually in the opened browser profile, then run the provider again."
+            elif report.get("captcha_detected"):
+                run.status = PROVIDER_STATUS_CAPTCHA_OR_BLOCK_DETECTED
+                run.error_message = "CAPTCHA or bot protection detected. No bypass was attempted."
+            run.screenshot_path = report.get("screenshot_path")
+            run.html_snapshot_path = report.get("html_snapshot_path")
+            run.provider_errors_json = json.dumps(report.get("stages", []))
+        except BrowserProviderError as exc:
+            run.status = exc.status
+            run.error_message = exc.message
+            run.manual_action_required = exc.manual_action_required
+            run.screenshot_path = exc.screenshot_path
+            run.html_snapshot_path = exc.html_snapshot_path
+            run.provider_errors_json = json.dumps([*getattr(self.provider, "stage_events", []), exc.to_dict()])
+            report["error"] = exc.message
+        except Exception as exc:  # pragma: no cover - defensive provider boundary
+            run.status = PROVIDER_STATUS_PROVIDER_FAILED
+            run.error_message = str(exc)
+            run.provider_errors_json = json.dumps([{"status": PROVIDER_STATUS_PROVIDER_FAILED, "message": str(exc)}])
+            report["error"] = str(exc)
+
+        run.finished_at = datetime.now(timezone.utc)
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+        return {"run": provider_run_to_dict(run), "report": report}
 
     def _run_response(
         self,

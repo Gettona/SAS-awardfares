@@ -9,7 +9,7 @@ This MVP intentionally uses mock and manual data only:
 - No CAPTCHA bypassing
 - No airline usernames or passwords
 - Cached or estimated availability is labeled as such
-- Every result shows source, checked timestamp, freshness, and confidence
+- Every result shows source, checked timestamp, freshness, confidence, and EuroBonus booking status
 
 ## Project Structure
 
@@ -81,6 +81,7 @@ Open:
 - `/routes` seeded route candidates
 - `/settings` Amex 2-for-1 and SAS Mastercard Fly Premium flags
 - `/admin` provider and job status
+- `/providers/browser` local browser-provider controls and first-run diagnostics
 
 ## Data Providers
 
@@ -96,9 +97,26 @@ Future stubs:
 - `FutureSeatsAeroProvider`
 - `FutureEuroBonusProvider`
 
-Add future real providers by implementing `AwardAvailabilityProvider.check_availability()` and returning `ProviderAvailability` objects. Keep normalization centralized through `normalize_provider_result()` so every source consistently records source, checked_at, freshness, confidence, raw provider payload, and segments.
+Add future real providers by implementing `AwardAvailabilityProvider.check_availability()` and returning `ProviderAvailability` objects. Keep normalization centralized through `normalize_provider_result()` so every source consistently records source, checked_at, freshness, confidence, EuroBonus booking status, raw provider payload, and segments.
 
 Do not add airline scraping, SAS direct calls, credential storage, or CAPTCHA bypassing.
+
+## EuroBonus Booking Status
+
+The app is for finding trips that can be booked with SAS EuroBonus points, not general award tickets. Every availability result stores `eurobonus_status`:
+
+- `confirmed`: found directly through SAS EuroBonus or SAS partner-award search.
+- `likely`: found through a strong SkyTeam partner source and likely bookable with EuroBonus, but still needs SAS confirmation.
+- `partner_signal_only`: found through Flying Blue, KLM, Air France, Delta, or another partner program without SAS confirmation.
+- `unknown`: source does not provide enough information.
+- `not_bookable`: a later SAS EuroBonus check did not find the same availability.
+
+Provider priority:
+
+1. SAS EuroBonus Browser Provider, because it checks what EuroBonus can actually book.
+2. Flying Blue / KLM / Air France Browser Provider, as partner-signal providers only.
+
+Flying Blue availability must never be saved as EuroBonus-confirmed. Results that are not `confirmed` show "Confirm availability, price, taxes, cabin, and rules on SAS before booking."
 
 ## Local Browser Automation
 
@@ -115,6 +133,7 @@ Safety boundaries:
 - The browser is headed by default
 - If login is required, the run stops with `login_required`
 - If CAPTCHA or bot protection appears, the run stops with `captcha_or_block_detected`
+- Flying Blue browser results are saved as `partner_signal_only`, never `confirmed`
 - Every browser result says: "Confirm availability on SAS before booking."
 
 Install Playwright support:
@@ -148,13 +167,39 @@ Run manually from the app:
 
 - Start backend and frontend.
 - Create at least one saved search.
-- Open `/admin/providers/browser`.
-- Click "Run browser provider now".
+- Open `/providers/browser`.
+- Click "Dry-run provider page" to verify the configured provider URL loads and selectors can be found.
+- Click "Run first test search" for the controlled CPH-CUR business-cabin test.
+- Click "Run saved searches" only after the first controlled test is understood.
+
+### First Browser Automation Test
+
+The first-run flow is deliberately narrow:
+
+- Route: CPH to CUR
+- Dates: 2027-02-12 to 2027-02-14
+- Cabin: business
+- Passengers: 2
+- Limit: one browser search
+
+Statuses to expect:
+
+- `completed_with_results`: extraction saved at least one partner-signal result.
+- `completed_no_results`: the page loaded and searched, but no results were extracted.
+- `login_required`: sign in manually in the opened persistent profile, then run again.
+- `captcha_or_block_detected`: the run stopped; no bypass was attempted.
+- `provider_config_missing`: configure `FLYINGBLUE_SEARCH_URL`.
+- `provider_selector_failed`: inspect local artifacts and tune selectors.
+- `provider_failed`: provider runtime failure such as missing Playwright.
+
+Debug artifacts are saved under `backend/provider_debug/screenshots` and `backend/provider_debug/html` when the provider captures them. Send the status, screenshot path, HTML snapshot path, and visible-page observations back to Codex so selectors can be tuned.
 
 API endpoints:
 
 - `GET /api/providers/browser/status`
 - `POST /api/providers/browser/run`
+- `POST /api/providers/browser/first-run`
+- `POST /api/providers/browser/dry-run`
 - `GET /api/providers/browser/runs`
 - `GET /api/providers/browser/results`
 - `GET /api/providers/browser/rate-limit`
@@ -192,7 +237,7 @@ Next recommended steps:
 
 - Configure the real Flying Blue award-search URL locally.
 - Run once with a headed browser and manually sign in if required.
-- Update selectors in `backend/app/providers/flyingblue_browser.py` after inspecting the visible page.
+- Update selectors in `backend/app/providers/selectors/flyingblue_selectors.py` after inspecting the visible page.
 - Keep daily/run limits low while validating extraction quality.
 
 Manual import remains available as a fallback/testing tool at `/manual-import`.

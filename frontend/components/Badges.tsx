@@ -23,3 +23,9 @@ export function ValueBadge({ value }: { value: string }) {
   const tone = value === "Excellent value" ? "green" : value === "Good value" ? "blue" : value === "Expensive" ? "red" : "neutral";
   return <Badge tone={tone}>{value}</Badge>;
 }
+
+export function EuroBonusStatusBadge({ value }: { value: string }) {
+  const tone =
+    value === "confirmed" ? "green" : value === "likely" ? "blue" : value === "not_bookable" ? "red" : value === "partner_signal_only" ? "amber" : "neutral";
+  return <Badge tone={tone}>{value.replaceAll("_", " ")}</Badge>;
+}

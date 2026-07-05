@@ -13,6 +13,11 @@ PROVIDER_STATUS_CAPTCHA_OR_BLOCK_DETECTED = "captcha_or_block_detected"
 PROVIDER_STATUS_RATE_LIMITED = "rate_limited"
 PROVIDER_STATUS_FAILED = "failed"
 PROVIDER_STATUS_COMPLETED = "completed"
+PROVIDER_STATUS_COMPLETED_WITH_RESULTS = "completed_with_results"
+PROVIDER_STATUS_COMPLETED_NO_RESULTS = "completed_no_results"
+PROVIDER_STATUS_PROVIDER_SELECTOR_FAILED = "provider_selector_failed"
+PROVIDER_STATUS_PROVIDER_CONFIG_MISSING = "provider_config_missing"
+PROVIDER_STATUS_PROVIDER_FAILED = "provider_failed"
 
 BROWSER_PROVIDER_STATUSES = {
     PROVIDER_STATUS_DISABLED,
@@ -24,6 +29,11 @@ BROWSER_PROVIDER_STATUSES = {
     PROVIDER_STATUS_RATE_LIMITED,
     PROVIDER_STATUS_FAILED,
     PROVIDER_STATUS_COMPLETED,
+    PROVIDER_STATUS_COMPLETED_WITH_RESULTS,
+    PROVIDER_STATUS_COMPLETED_NO_RESULTS,
+    PROVIDER_STATUS_PROVIDER_SELECTOR_FAILED,
+    PROVIDER_STATUS_PROVIDER_CONFIG_MISSING,
+    PROVIDER_STATUS_PROVIDER_FAILED,
 }
 
 
@@ -36,6 +46,7 @@ class BrowserProviderError(Exception):
         manual_action_required: bool = False,
         screenshot_path: str | None = None,
         html_snapshot_path: str | None = None,
+        stage: str | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
@@ -43,6 +54,7 @@ class BrowserProviderError(Exception):
         self.manual_action_required = manual_action_required
         self.screenshot_path = screenshot_path
         self.html_snapshot_path = html_snapshot_path
+        self.stage = stage
 
     def to_dict(self) -> dict:
         return {
@@ -51,6 +63,7 @@ class BrowserProviderError(Exception):
             "manual_action_required": self.manual_action_required,
             "screenshot_path": self.screenshot_path,
             "html_snapshot_path": self.html_snapshot_path,
+            "stage": self.stage,
         }
 
 
@@ -121,3 +134,9 @@ class BrowserProvider(ABC):
     @abstractmethod
     def close(self) -> None:
         raise NotImplementedError
+
+    def dry_run(self) -> dict:
+        return {"provider": self.provider_name, "page_loaded": False}
+
+    def first_test_search(self, params: BrowserSearchParams) -> list[ProviderAvailability]:
+        return self.search(params)
