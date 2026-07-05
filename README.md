@@ -100,6 +100,103 @@ Add future real providers by implementing `AwardAvailabilityProvider.check_avail
 
 Do not add airline scraping, SAS direct calls, credential storage, or CAPTCHA bypassing.
 
+## Local Browser Automation
+
+The browser automation MVP is local-only. It is designed to open a visible browser on your machine, use a persistent local browser profile, extract visible partner-award results, label them as estimated, and save them through the same `AvailabilityResult` and alert flow as mock/manual data.
+
+Safety boundaries:
+
+- No SAS scraping or direct SAS calls
+- No CAPTCHA bypassing
+- No bot-protection bypassing
+- No stealth/evasion plugins
+- No airline usernames or passwords stored
+- Browser runs are disabled by default
+- The browser is headed by default
+- If login is required, the run stops with `login_required`
+- If CAPTCHA or bot protection appears, the run stops with `captcha_or_block_detected`
+- Every browser result says: "Confirm availability on SAS before booking."
+
+Install Playwright support:
+
+```powershell
+cd C:\Users\Gettona\Documents\Codex\2026-05-08\eurobonus-tropical-finder\backend
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+playwright install
+```
+
+Enable local browser automation in `backend/.env`:
+
+```env
+BROWSER_AUTOMATION_ENABLED=true
+BROWSER_HEADLESS=false
+BROWSER_PROFILE_DIR=.browser-profile
+BROWSER_DAILY_LIMIT=100
+BROWSER_MAX_SEARCHES_PER_RUN=20
+BROWSER_MIN_DELAY_SECONDS=30
+BROWSER_MAX_DELAY_SECONDS=60
+BROWSER_PROVIDER_DEFAULT=flyingblue
+
+FLYINGBLUE_PROVIDER_ENABLED=true
+FLYINGBLUE_START_URL=https://example-provider-start-url
+FLYINGBLUE_SEARCH_URL=https://example-provider-award-search-url
+FLYINGBLUE_PROFILE_DIR=.browser-profile/flyingblue
+```
+
+Run manually from the app:
+
+- Start backend and frontend.
+- Create at least one saved search.
+- Open `/admin/providers/browser`.
+- Click "Run browser provider now".
+
+API endpoints:
+
+- `GET /api/providers/browser/status`
+- `POST /api/providers/browser/run`
+- `GET /api/providers/browser/runs`
+- `GET /api/providers/browser/results`
+- `GET /api/providers/browser/rate-limit`
+
+What works now:
+
+- Browser-provider base interface and controlled provider errors
+- Flying Blue browser-provider shell using Playwright
+- Headed persistent profile configuration
+- Login/CAPTCHA/block detection stop states
+- Local screenshots and HTML snapshots for debugging failures
+- Saved-search queue
+- Per-run and daily rate limits
+- ProviderRun logging with attempted/succeeded/failed counts
+- Estimated result normalization into `AvailabilityResult`
+- Alert matching after browser results are saved
+- Admin browser-provider status and manual run UI
+
+What remains mocked or conservative:
+
+- Flying Blue selectors are intentionally centralized and marked with TODOs because partner-site markup changes often.
+- Real form-filling and robust result parsing need to be adjusted against the visible provider page you choose.
+- Tests mock browser/provider responses and do not hit live airline websites.
+
+What is intentionally not implemented:
+
+- SAS scraping
+- Credential storage
+- CAPTCHA solving
+- Bot-protection bypass
+- Continuous crawling
+- Paid API integration
+
+Next recommended steps:
+
+- Configure the real Flying Blue award-search URL locally.
+- Run once with a headed browser and manually sign in if required.
+- Update selectors in `backend/app/providers/flyingblue_browser.py` after inspecting the visible page.
+- Keep daily/run limits low while validating extraction quality.
+
+Manual import remains available as a fallback/testing tool at `/manual-import`.
+
 ## Background Jobs
 
 APScheduler starts with the backend when `ENABLE_SCHEDULER=true`.

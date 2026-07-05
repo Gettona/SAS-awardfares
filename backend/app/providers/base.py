@@ -13,7 +13,7 @@ class ProviderAvailability:
     destination: str
     departure_date: date
     cabin: str
-    seats: int
+    seats: int | None
     source: str
     checked_at: datetime
     confidence: str = "Medium"
@@ -24,6 +24,7 @@ class ProviderAvailability:
     flight_numbers: list[str] = field(default_factory=list)
     segments: list[dict] = field(default_factory=list)
     mixed_cabin: bool = False
+    notes: str | None = None
     raw_provider: dict = field(default_factory=dict)
 
 
@@ -60,5 +61,6 @@ def normalize_provider_result(result: ProviderAvailability) -> AvailabilityResul
         freshness=freshness_for(result.checked_at, result.source, result.confidence),
         confidence=result.confidence,
         mixed_cabin=result.mixed_cabin,
+        notes=result.notes,
         checked_at=result.checked_at,
     )

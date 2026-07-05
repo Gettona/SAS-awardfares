@@ -33,6 +33,7 @@ def save_provider_availabilities(
             duplicate.raw_provider_json = result.raw_provider_json
             duplicate.freshness = result.freshness
             duplicate.confidence = result.confidence
+            duplicate.notes = result.notes
             duplicate.checked_at = result.checked_at
             saved.append(duplicate)
         else:

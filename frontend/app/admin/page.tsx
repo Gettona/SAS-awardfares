@@ -1,5 +1,6 @@
 import { Badge } from "@/components/Badges";
 import { AdminStatus, getJson } from "@/lib/api";
+import Link from "next/link";
 
 const emptyAdmin: AdminStatus = {
   number_of_searches: 0,
@@ -57,6 +58,11 @@ export default async function AdminPage() {
                 <Badge tone={provider.status === "ready" ? "green" : "neutral"}>{provider.status}</Badge>
               </article>
             ))}
+          </div>
+          <div className="actions" style={{ marginTop: 14 }}>
+            <Link className="button secondary" href="/admin/providers/browser">
+              Browser provider
+            </Link>
           </div>
         </section>
 

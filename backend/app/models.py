@@ -57,7 +57,7 @@ class AvailabilityResult(SQLModel, table=True):
     departure_date: date = Field(index=True)
     return_date: date | None = None
     cabin: str = Field(index=True)
-    seats: int
+    seats: int | None = None
     points: int | None = None
     taxes: float | None = None
     airline: str | None = None
@@ -68,6 +68,7 @@ class AvailabilityResult(SQLModel, table=True):
     freshness: str = "Fresh"
     confidence: str = "Medium"
     mixed_cabin: bool = False
+    notes: str | None = None
     checked_at: datetime = Field(default_factory=utc_now, index=True)
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -104,6 +105,13 @@ class ProviderRun(SQLModel, table=True):
     status: str = "running"
     results_found: int = 0
     error_message: str | None = None
+    searches_attempted: int = 0
+    searches_succeeded: int = 0
+    searches_failed: int = 0
+    manual_action_required: bool = False
+    screenshot_path: str | None = None
+    html_snapshot_path: str | None = None
+    provider_errors_json: str = "[]"
 
 
 class UserSettings(SQLModel, table=True):

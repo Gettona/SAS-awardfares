@@ -37,7 +37,7 @@ def availability_matches_alert(alert: Alert, result: AvailabilityResult) -> bool
         return False
     if alert.cabin.lower() != result.cabin.lower():
         return False
-    if result.seats < alert.min_seats:
+    if result.seats is None or result.seats < alert.min_seats:
         return False
     if alert.max_points is not None and result.points is not None and result.points > alert.max_points:
         return False

@@ -41,7 +41,7 @@ export function ResultTable({ results }: { results: AvailabilityResult[] }) {
               <td data-label="Cabin" className="capitalize">
                 {result.cabin}
               </td>
-              <td data-label="Seats">{result.seats}</td>
+              <td data-label="Seats">{result.seats ?? "Unknown"}</td>
               <td data-label="Price">
                 {formatPoints(result.points)}
                 <span className="subtle">{formatMoney(result.taxes)}</span>
@@ -64,6 +64,7 @@ export function ResultTable({ results }: { results: AvailabilityResult[] }) {
               <td data-label="Notes">
                 {result.mixed_cabin ? <span className="warning">Mixed cabin</span> : <span className="subtle">Single cabin</span>}
                 <span className="subtle">{result.confirm_on_sas_reminder}</span>
+                {result.notes ? <span className="subtle">{result.notes}</span> : null}
                 {result.fly_premium_hint ? <span className="subtle">{result.fly_premium_hint}</span> : null}
                 {result.companion_voucher_note ? <span className="subtle">{result.companion_voucher_note}</span> : null}
               </td>

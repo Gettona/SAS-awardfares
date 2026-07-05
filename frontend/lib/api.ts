@@ -23,7 +23,7 @@ export type AvailabilityResult = {
   departure_date: string;
   return_date?: string | null;
   cabin: string;
-  seats: number;
+  seats: number | null;
   points?: number | null;
   taxes?: number | null;
   airline?: string | null;
@@ -33,6 +33,7 @@ export type AvailabilityResult = {
   freshness: string;
   confidence: string;
   mixed_cabin: boolean;
+  notes?: string | null;
   segments: Segment[];
   value_label: string;
   companion_voucher_note?: string | null;
@@ -109,6 +110,51 @@ export type AdminStatus = {
   stale_routes: string[];
   failed_jobs: Record<string, unknown>[];
   recent_errors: string[];
+  browser_provider?: BrowserProviderStatus;
+};
+
+export type BrowserProviderRun = {
+  id: number;
+  provider_name: string;
+  started_at: string;
+  finished_at?: string | null;
+  status: string;
+  results_found: number;
+  error_message?: string | null;
+  searches_attempted: number;
+  searches_succeeded: number;
+  searches_failed: number;
+  manual_action_required: boolean;
+  screenshot_path?: string | null;
+  html_snapshot_path?: string | null;
+  provider_errors_json: string;
+};
+
+export type BrowserRateLimit = {
+  provider_name: string;
+  searches_used_today: number;
+  daily_limit: number;
+  remaining_today: number;
+  max_searches_per_run: number;
+  min_delay_seconds: number;
+  max_delay_seconds: number;
+};
+
+export type BrowserProviderStatus = {
+  enabled: boolean;
+  active_provider: string;
+  provider: {
+    provider_name: string;
+    enabled: boolean;
+    status: string;
+    message?: string;
+    headless?: boolean;
+    profile_dir?: string;
+  };
+  rate_limit: BrowserRateLimit;
+  last_run?: BrowserProviderRun | null;
+  saved_search_count: number;
+  warning: string;
 };
 
 export async function getJson<T>(path: string, fallback: T): Promise<T> {

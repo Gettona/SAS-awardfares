@@ -9,6 +9,10 @@ backend/.pytest_cache/
 backend/eurobonus_tropical_finder.db
 backend/*.db
 backend/*.log
+backend/.browser-profile/
+backend/.browser-artifacts/
+.browser-profile/
+.browser-artifacts/
 
 # Node / Next.js
 frontend/node_modules/

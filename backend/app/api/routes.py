@@ -22,6 +22,7 @@ from app.providers.registry import get_provider_statuses
 from app.schemas import AlertCreate, ManualImportCreate, SavedSearchCreate, SearchPayload, SettingsUpdate
 from app.services.alerts import check_alerts, load_json_list
 from app.services.availability import save_provider_availabilities, update_freshness_statuses
+from app.services.browser_queue import BrowserRunService, provider_run_to_dict
 from app.services.freshness import FRESHNESS_ORDER, freshness_for
 from app.services.pricing import companion_voucher_note, fly_premium_hint, value_label
 from app.services.route_expander import expand_routes
@@ -47,6 +48,7 @@ def result_to_dict(result: AvailabilityResult, settings: UserSettings | None = N
     payload["segments"] = parse_segments(result.segments_json)
     payload["value_label"] = value_label(result.points, result.destination, result.cabin)
     payload["confirm_on_sas_reminder"] = "Confirm availability, price, taxes, cabin, and rules on SAS before booking."
+    payload["notes"] = result.notes
     payload["companion_voucher_note"] = companion_voucher_note(2, bool(settings and settings.has_amex_2_for_1))
     payload["fly_premium_hint"] = fly_premium_hint(
         result.airline,
@@ -95,7 +97,7 @@ def matches_result_filters(
         return False
     if cabin and result.cabin != cabin.lower():
         return False
-    if min_seats and result.seats < min_seats:
+    if min_seats and (result.seats is None or result.seats < min_seats):
         return False
     if freshness and result.freshness != freshness:
         return False
@@ -206,7 +208,7 @@ def dashboard(session: Session = Depends(get_session)) -> dict:
     recent = sorted(all_results, key=lambda result: result.created_at, reverse=True)[:5]
     routes_checked = sorted({f"{result.origin}->{result.destination}" for result in all_results if result.freshness in {"Live", "Fresh", "Recent"}})
     stale_routes = sorted({f"{result.origin}->{result.destination}" for result in all_results if result.freshness in {"Stale", "Very stale", "Estimated"}})
-    last_run = max(provider_runs, key=lambda run: run.started_at).model_dump() if provider_runs else None
+    last_run = provider_run_to_dict(max(provider_runs, key=lambda run: run.started_at)) if provider_runs else None
 
     return {
         "best_current_finds": [result_to_dict(result, settings) for result in best],
@@ -300,7 +302,7 @@ def calendar(
     for result in matching:
         cell = by_date[result.departure_date.isoformat()]
         current = cell.get(result.cabin)
-        if current is None or result.seats > current["seats"]:
+        if current is None or current["seats"] is None or (result.seats is not None and result.seats > current["seats"]):
             cell[result.cabin] = {
                 "seats": result.seats,
                 "freshness": result.freshness,
@@ -417,6 +419,7 @@ def manual_import(payload: ManualImportCreate, session: Session = Depends(get_se
         freshness=freshness_for(payload.checked_at, payload.source, payload.confidence),
         confidence=payload.confidence,
         mixed_cabin=payload.mixed_cabin,
+        notes=payload.notes,
         checked_at=payload.checked_at,
     )
     session.add(result)
@@ -455,10 +458,10 @@ def admin(session: Session = Depends(get_session)) -> dict:
     alerts_rows = session.exec(select(Alert)).all()
     hits = session.exec(select(AlertHit)).all()
     runs = session.exec(select(ProviderRun)).all()
-    failed_jobs = [run.model_dump() for run in runs if run.status == "failed"]
+    failed_jobs = [provider_run_to_dict(run) for run in runs if run.status == "failed"]
     recent_errors = [run.error_message for run in runs if run.error_message]
     stale_routes = sorted({f"{result.origin}->{result.destination}" for result in results_rows if result.freshness in {"Stale", "Very stale", "Estimated"}})
-    last_run = max(runs, key=lambda run: run.started_at).model_dump() if runs else None
+    last_run = provider_run_to_dict(max(runs, key=lambda run: run.started_at)) if runs else None
     return {
         "number_of_searches": len(searches),
         "number_of_availability_results": len(results_rows),
@@ -469,7 +472,46 @@ def admin(session: Session = Depends(get_session)) -> dict:
         "stale_routes": stale_routes,
         "failed_jobs": failed_jobs,
         "recent_errors": recent_errors[-10:],
+        "browser_provider": BrowserRunService().status(session),
     }
+
+
+@router.get("/api/providers/browser/status")
+def browser_provider_status(session: Session = Depends(get_session)) -> dict:
+    return BrowserRunService().status(session)
+
+
+@router.post("/api/providers/browser/run")
+def run_browser_provider(session: Session = Depends(get_session)) -> dict:
+    return BrowserRunService().run_saved_searches(session)
+
+
+@router.get("/api/providers/browser/runs")
+def browser_provider_runs(session: Session = Depends(get_session)) -> list[dict]:
+    provider_name = BrowserRunService().provider_name
+    rows = session.exec(
+        select(ProviderRun)
+        .where(ProviderRun.provider_name == provider_name)
+        .order_by(ProviderRun.started_at.desc())
+    ).all()
+    return [provider_run_to_dict(row) for row in rows[:25]]
+
+
+@router.get("/api/providers/browser/results")
+def browser_provider_results(session: Session = Depends(get_session)) -> list[dict]:
+    settings = session.get(UserSettings, 1)
+    provider_name = BrowserRunService().provider_name
+    rows = session.exec(
+        select(AvailabilityResult)
+        .where(AvailabilityResult.source == provider_name)
+        .order_by(AvailabilityResult.checked_at.desc())
+    ).all()
+    return [result_to_dict(result, settings) for result in rows[:50]]
+
+
+@router.get("/api/providers/browser/rate-limit")
+def browser_provider_rate_limit(session: Session = Depends(get_session)) -> dict:
+    return BrowserRunService().rate_limit_info(session)
 
 
 @router.post("/providers/mock/run")

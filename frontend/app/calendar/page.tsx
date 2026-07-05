@@ -4,9 +4,9 @@ import { getJson, queryString } from "@/lib/api";
 
 type CalendarDay = {
   date: string;
-  economy: null | { seats: number; freshness: string; confidence: string; points?: number | null };
-  premium: null | { seats: number; freshness: string; confidence: string; points?: number | null };
-  business: null | { seats: number; freshness: string; confidence: string; points?: number | null };
+  economy: null | { seats: number | null; freshness: string; confidence: string; points?: number | null };
+  premium: null | { seats: number | null; freshness: string; confidence: string; points?: number | null };
+  business: null | { seats: number | null; freshness: string; confidence: string; points?: number | null };
 };
 
 type CalendarResponse = {
@@ -22,7 +22,7 @@ function cabinCell(value: CalendarDay["economy"]) {
   if (!value) return <span className="subtle">-</span>;
   return (
     <span>
-      {value.seats} seats
+      {value.seats ?? "Unknown"} seats
       <span className="subtle">{value.freshness} / {value.confidence}</span>
     </span>
   );

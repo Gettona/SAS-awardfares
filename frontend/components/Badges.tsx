@@ -14,7 +14,8 @@ export function FreshnessBadge({ value }: { value: string }) {
 }
 
 export function ConfidenceBadge({ value }: { value: string }) {
-  const tone = value === "High" ? "green" : value === "Estimated" ? "amber" : "blue";
+  const normalized = value.toLowerCase();
+  const tone = normalized === "high" ? "green" : normalized === "estimated" ? "amber" : "blue";
   return <Badge tone={tone}>{value}</Badge>;
 }
 
